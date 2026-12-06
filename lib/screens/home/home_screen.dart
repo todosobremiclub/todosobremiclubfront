@@ -77,13 +77,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       // suscribirlo a los del nuevo (antes quedaban los del anterior,
       // incluido el de falta de pago).
       await PushService.unsubscribeAllForSession(widget.session);
-      await PushService.syncTopicsForSession(
-        AppSession(
-          token: data['token'],
-          socio: Map<String, dynamic>.from(data['socio']),
-          club: Map<String, dynamic>.from(data['club']),
-        ),
+      final sesionNueva = AppSession(
+        token: data['token'],
+        socio: Map<String, dynamic>.from(data['socio']),
+        club: Map<String, dynamic>.from(data['club']),
       );
+      await PushService.syncTopicsForSession(sesionNueva);
+
+      // 🔔 Este celular pasa a recibir los avisos del socio nuevo (se reasigna en el servidor).
+      PushService.registrarDispositivo(sesionNueva);
 
       if (!mounted) return;
       Navigator.of(context).pop(); // cierra el bottom sheet
@@ -211,6 +213,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // sesión nadie recibiría más push).
     if (desuscribirPush) {
       await PushService.unsubscribeAllForSession(widget.session);
+      await PushService.darDeBajaDispositivo(widget.session); // 🔔 baja del envío directo
     }
     await StorageService.clearSession();
     if (!mounted) return;

@@ -143,6 +143,9 @@ class _LoginScreenState extends State<LoginScreen> {
         enFaltaPago: !socioObj.alDia,
       );
 
+      // 🔔 Registrar este celular en el servidor (envío directo). Sin esperar: no demora el login.
+      PushService.registrarDispositivo(session);
+
       if (!mounted) return;
 
       // ⚠️ IMPORTANTE: antes acá se navegaba a `const MyApp()` (el widget

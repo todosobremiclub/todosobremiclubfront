@@ -8,11 +8,16 @@ class AppNotification {
   final DateTime fecha;
   bool leida;
 
+  /// Id de la notificación en el servidor (viene en los datos del push). Sirve para no
+  /// guardar dos veces el mismo aviso cuando llega por el grupo del club Y por el envío directo.
+  final String? idNotificacion;
+
   AppNotification({
     required this.titulo,
     required this.mensaje,
     required this.fecha,
     this.leida = false,
+    this.idNotificacion,
   });
 
   Map<String, dynamic> toJson() => {
@@ -20,6 +25,7 @@ class AppNotification {
         'mensaje': mensaje,
         'fecha': fecha.toIso8601String(),
         'leida': leida,
+        if (idNotificacion != null) 'idNotificacion': idNotificacion,
       };
 
   factory AppNotification.fromJson(Map<String, dynamic> json) {
@@ -28,6 +34,7 @@ class AppNotification {
       mensaje: (json['mensaje'] ?? '').toString(),
       fecha: DateTime.tryParse((json['fecha'] ?? '').toString()) ?? DateTime.now(),
       leida: json['leida'] == true,
+      idNotificacion: json['idNotificacion']?.toString(),
     );
   }
 }
@@ -65,6 +72,12 @@ class NotificationStore extends ChangeNotifier {
   }
 
   Future<void> agregar(AppNotification n) async {
+    // Mismo aviso recibido dos veces (grupo + envío directo): se guarda una sola vez.
+    final id = n.idNotificacion;
+    if (id != null && id.isNotEmpty && _items.any((x) => x.idNotificacion == id)) {
+      return;
+    }
+
     _items.insert(0, n);
 
     // Conservamos un historial local razonable

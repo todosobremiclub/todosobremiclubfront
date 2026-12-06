@@ -1,5 +1,11 @@
+import 'dart:convert';
+
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:package_info_plus/package_info_plus.dart';
+
+import '../config/api_config.dart';
 import 'notification_store.dart';
 import 'storage_service.dart'; // ✅ NUEVO: AppSession para los helpers de topics
 
@@ -25,6 +31,7 @@ static Future<void> firebaseMessagingBackgroundHandler(
           titulo: notif.title ?? 'SIN TITULO',
           mensaje: notif.body ?? 'SIN MENSAJE',
           fecha: DateTime.now(),
+          idNotificacion: message.data['notificacionId']?.toString(),
         ),
       );
 
@@ -345,6 +352,99 @@ static Future<void> subscribeToClub(String clubId) async {
     } catch (e) {
       debugPrint('FCM ERROR (unsubscribeAllForSession): $e');
     }
+  }
+
+  // ======================================================
+  // 🔔 Registro del celular en el servidor (envío directo y auditable).
+  // El servidor guarda el identificador de push (token FCM) de ESTE celular para el socio de
+  // la sesión; así puede mandarle los avisos directo y saber cuántos celulares los aceptaron,
+  // sin depender de que el celular siga suscripto al grupo del club.
+  // Nunca lanza ni bloquea la app: si falla, se reintenta en la próxima apertura.
+  // ======================================================
+  static Future<String?> _obtenerTokenFcm() async {
+    if (kIsWeb) return null;
+    try {
+      // En iOS el token de APNs tarda un momento en estar listo
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        String? apns = await _fm.getAPNSToken();
+        var intentos = 0;
+        while (apns == null && intentos < 10) {
+          await Future.delayed(const Duration(milliseconds: 500));
+          apns = await _fm.getAPNSToken();
+          intentos++;
+        }
+        if (apns == null) return null;
+      }
+      return await _fm.getToken();
+    } catch (e) {
+      debugPrint('[FCM] No se pudo obtener el token: $e');
+      return null;
+    }
+  }
+
+  static Future<void> registrarDispositivo(AppSession session) async {
+    if (kIsWeb) return;
+    try {
+      final token = await _obtenerTokenFcm();
+      if (token == null || token.isEmpty) return;
+
+      final info = await PackageInfo.fromPlatform();
+      final plataforma =
+          defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android';
+
+      final res = await http
+          .post(
+            Uri.parse('${ApiConfig.baseUrl}/app/dispositivos'),
+            headers: {
+              'Authorization': 'Bearer ${session.token}',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'token': token,
+              'plataforma': plataforma,
+              'app_version': '${info.version}+${info.buildNumber}',
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      debugPrint('[FCM] registro de dispositivo: HTTP ${res.statusCode}');
+    } catch (e) {
+      debugPrint('[FCM] No se pudo registrar el dispositivo: $e');
+    }
+  }
+
+  /// Cierre de sesión manual: este celular deja de recibir los avisos del socio.
+  static Future<void> darDeBajaDispositivo(AppSession session) async {
+    if (kIsWeb) return;
+    try {
+      final token = await _fm.getToken();
+      if (token == null || token.isEmpty) return;
+
+      await http
+          .post(
+            Uri.parse('${ApiConfig.baseUrl}/app/dispositivos/baja'),
+            headers: {
+              'Authorization': 'Bearer ${session.token}',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({'token': token}),
+          )
+          .timeout(const Duration(seconds: 6));
+    } catch (e) {
+      debugPrint('[FCM] No se pudo dar de baja el dispositivo: $e');
+    }
+  }
+
+  static bool _escuchandoCambioDeToken = false;
+
+  /// Si Firebase renueva el identificador del celular, se vuelve a registrar solo.
+  static void escucharCambioDeToken(Future<AppSession?> Function() cargarSesion) {
+    if (kIsWeb || _escuchandoCambioDeToken) return;
+    _escuchandoCambioDeToken = true;
+    _fm.onTokenRefresh.listen((_) async {
+      final session = await cargarSesion();
+      if (session != null) await registrarDispositivo(session);
+    });
   }
 
   // ✅ NUEVO: mismo sync que ya se hace en login, pero tomando una AppSession

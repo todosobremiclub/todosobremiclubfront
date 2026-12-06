@@ -27,6 +27,9 @@ Future<void> main() async {
     );
 
     await PushService.init();
+
+    // 🔔 Si Firebase renueva el identificador del celular, se vuelve a registrar en el servidor.
+    PushService.escucharCambioDeToken(StorageService.loadSession);
   }
 
   // ======================================================
@@ -45,6 +48,7 @@ Future<void> main() async {
           titulo: notif.title ?? 'SIN TITULO',
           mensaje: notif.body ?? 'SIN MENSAJE',
           fecha: DateTime.now(),
+          idNotificacion: message.data['notificacionId']?.toString(),
         ),
       );
 
@@ -68,6 +72,7 @@ Future<void> main() async {
           titulo: notif.title ?? 'SIN TITULO',
           mensaje: notif.body ?? 'SIN MENSAJE',
           fecha: DateTime.now(),
+          idNotificacion: message.data['notificacionId']?.toString(),
         ),
       );
 
@@ -92,6 +97,7 @@ Future<void> main() async {
           titulo: notif.title ?? 'SIN TITULO',
           mensaje: notif.body ?? 'SIN MENSAJE',
           fecha: DateTime.now(),
+          idNotificacion: initialMessage.data['notificacionId']?.toString(),
         ),
       );
 
@@ -130,6 +136,12 @@ Future<void> main() async {
     print("✅ Topics sincronizados para club_$clubId");
   } else {
     print("⚠️ No hay sesión → no se suscribe a topics");
+  }
+
+  // 🔔 Registrar este celular en el servidor (envío directo). Va aparte de los topics: se
+  // hace con cualquier sesión guardada y sin esperar el resultado, para no demorar el arranque.
+  if (session != null && !kIsWeb) {
+    PushService.registrarDispositivo(session);
   }
 
   // ======================================================
