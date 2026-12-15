@@ -12,8 +12,31 @@ import 'screens/home/home_screen.dart';
 import 'screens/admin/admin_home_screen.dart'; // ✅ NUEVO
 import 'screens/update/force_update_screen.dart'; // ✅ NUEVO: bloqueo por versión mínima
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  // ⚡ Rendimiento: la sesión se carga UNA sola vez (antes _load() se ejecutaba dentro de
+  // build() y podía repetirse en cada reconstrucción).
+  late final Future<_SesionInicial> _sesionFuture = _load();
+
+  // ⚡ Rendimiento: el chequeo de versión mínima ya NO frena la pantalla inicial. Corre en
+  // paralelo y, si el build instalado quedó por debajo del mínimo, recién ahí se reemplaza
+  // la pantalla por la de "Actualizá la app".
+  String? _forceUpdateStoreUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkForceUpdate().then((url) {
+      if (!mounted || url == null) return;
+      setState(() => _forceUpdateStoreUrl = url);
+    });
+  }
 
   // ======================================================
   // ✅ NUEVO: chequeo de versión mínima (bloqueante)
@@ -62,13 +85,6 @@ class MyApp extends StatelessWidget {
   }
 
   Future<_SesionInicial> _load() async {
-    // ✅ NUEVO: si hay que forzar actualización, cortamos acá y no
-    // seguimos cargando ninguna sesión (ni admin ni socio).
-    final storeUrlBloqueo = await _checkForceUpdate();
-    if (storeUrlBloqueo != null) {
-      return _SesionInicial(forceUpdateStoreUrl: storeUrlBloqueo);
-    }
-
     // ✅ Primero chequeamos si hay sesión de ADMINISTRADOR guardada
     final adminSession = await StorageService.loadAdminSession();
     if (adminSession != null) {
@@ -97,8 +113,17 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // ✅ Bloqueo por versión mínima (tiene prioridad sobre todo)
+    if (_forceUpdateStoreUrl != null) {
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(useMaterial3: true),
+        home: ForceUpdateScreen(storeUrl: _forceUpdateStoreUrl!),
+      );
+    }
+
     return FutureBuilder<_SesionInicial>(
-      future: _load(),
+      future: _sesionFuture,
       builder: (context, snapshot) {
         // Loading inicial
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -111,15 +136,6 @@ class MyApp extends StatelessWidget {
         }
 
         final resultado = snapshot.data;
-
-        // ✅ NUEVO: bloqueo por versión mínima (tiene prioridad sobre todo)
-        if (resultado?.forceUpdateStoreUrl != null) {
-          return MaterialApp(
-            debugShowCheckedModeBanner: false,
-            theme: ThemeData(useMaterial3: true),
-            home: ForceUpdateScreen(storeUrl: resultado!.forceUpdateStoreUrl!),
-          );
-        }
 
         // ✅ Caso ADMINISTRADOR: sin theme dinámico de club, va directo
         if (resultado?.admin != null) {
@@ -156,7 +172,6 @@ class MyApp extends StatelessWidget {
 class _SesionInicial {
   final AdminSession? admin;
   final AppSession? socio;
-  final String? forceUpdateStoreUrl; // ✅ NUEVO
 
-  _SesionInicial({this.admin, this.socio, this.forceUpdateStoreUrl});
+  _SesionInicial({this.admin, this.socio});
 }

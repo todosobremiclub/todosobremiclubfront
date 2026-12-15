@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -25,6 +27,15 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _index = 0;
+
+  // ⚡ Rendimiento: las pestañas se arman recién cuando hacen falta (antes se armaban las 5
+  // al abrir y cada una disparaba sus pedidos al servidor al mismo tiempo).
+  //  - Carnet (0): de entrada.
+  //  - Noticias (1) y Cumples (2): poco después, porque alimentan los números rojos
+  //    (noticias sin leer / cumpleaños de hoy) y no deben competir con el Carnet.
+  //  - Recibos (3) y Más (4): al tocar la pestaña por primera vez.
+  final Set<int> _pestanasArmadas = {0};
+  Timer? _timerPestanasSecundarias;
   int _noticiasBadgeCount = 0;
   int _cumplesBadgeCount = 0;
 
@@ -41,6 +52,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     NotificationStore.instance.addListener(_onNotificationsChanged);
     WidgetsBinding.instance.addObserver(this); // ✅ NUEVO: auto-logout 8hs
     _cargarSociosRelacionados();
+
+    _timerPestanasSecundarias = Timer(const Duration(milliseconds: 900), () {
+      if (!mounted) return;
+      setState(() => _pestanasArmadas.addAll({1, 2}));
+    });
   }
 
   Future<void> _cargarSociosRelacionados() async {
@@ -401,6 +417,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
 @override
   void dispose() {
+    _timerPestanasSecundarias?.cancel();
     NotificationStore.instance.removeListener(_onNotificationsChanged);
     WidgetsBinding.instance.removeObserver(this); // ✅ NUEVO
     super.dispose();
@@ -412,6 +429,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final scheme = Theme.of(context).colorScheme;
 
     // 🔥 CLAVE: reconstruimos páginas en cada build
+    // ⚡ Las pestañas que todavía no hacen falta se reemplazan por un widget vacío (ver
+    // _pestanasArmadas). Una vez armadas se conservan (IndexedStack), igual que antes.
+    Widget pestana(int i, Widget Function() armar) =>
+        _pestanasArmadas.contains(i) ? armar() : const SizedBox.shrink();
+
     final pages = [
       CarnetScreen(session: widget.session),
 
@@ -430,21 +452,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       // NoticiasScreen entre rebuilds (coincide tipo + posición), que es
       // lo que corresponde: el badge ya se actualiza solo con el setState
       // de _actualizarBadgeNoticias, sin necesidad de recrear la pantalla.
-      NoticiasScreen(
-        session: widget.session,
-        onUnreadCountChanged: _actualizarBadgeNoticias,
+      pestana(
+        1,
+        () => NoticiasScreen(
+          session: widget.session,
+          onUnreadCountChanged: _actualizarBadgeNoticias,
+        ),
       ),
 
-      CumplesScreen(
-        session: widget.session,
-        onHoyCountChanged: _actualizarBadgeCumples,
+      pestana(
+        2,
+        () => CumplesScreen(
+          session: widget.session,
+          onHoyCountChanged: _actualizarBadgeCumples,
+        ),
       ),
 
-      RecibosScreen(session: widget.session),
+      pestana(3, () => RecibosScreen(session: widget.session)),
 
       // ✅ NUEVO: "Más" — aloja Tienda (si el club la tiene habilitada) y
       // futuras secciones secundarias.
-      MasScreen(session: widget.session),
+      pestana(4, () => MasScreen(session: widget.session)),
     ];
 
     return Scaffold(
@@ -519,7 +547,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _index,
-        onTap: (i) => setState(() => _index = i),
+        onTap: (i) => setState(() {
+          _index = i;
+          _pestanasArmadas.add(i); // ⚡ arma la pestaña la primera vez que se toca
+        }),
         type: BottomNavigationBarType.fixed,
         backgroundColor: scheme.primary,
         selectedItemColor: scheme.onPrimary,

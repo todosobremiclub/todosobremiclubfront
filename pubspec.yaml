@@ -2,7 +2,7 @@ name: todosobremiclub_app
 description: "A new Flutter project."
 publish_to: 'none'
 
-version: 3.0.36+63
+version: 3.0.37+64
 
 environment:
   sdk: ^3.11.1

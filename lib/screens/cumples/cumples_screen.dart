@@ -45,7 +45,13 @@ class _CumplesScreenState extends State<CumplesScreen>
   Future<_CumplesData> _loadCumples() async {
     final clubId = widget.session.clubObj.id;
     final token = widget.session.token;
-    final url = Uri.parse('${ApiConfig.baseUrl}/club/$clubId/cumples');
+    // ⚡ Rendimiento: se pide SOLO el mes actual. Antes no se mandaba "mes" y el servidor
+    // devolvía el año completo (cada cumpleaños + cada clase/actividad repetida de los 12
+    // meses), cuando la pantalla solo usa "hoy" y el mes en curso.
+    final hoyLocal = DateTime.now();
+    final mesParam =
+        '${hoyLocal.year}-${hoyLocal.month.toString().padLeft(2, '0')}';
+    final url = Uri.parse('${ApiConfig.baseUrl}/club/$clubId/cumples?mes=$mesParam');
     final res = await http.get(
       url,
       headers: {
