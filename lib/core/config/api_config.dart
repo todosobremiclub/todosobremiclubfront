@@ -6,6 +6,12 @@ class ApiConfig {
 /// Endpoint de login de la app (socios)
   static const String appLogin = '/app/login';
 
+  /// 🔒 Código de 4 dígitos (segundo paso del login de socios)
+  static const String appPinCrear = '/app/pin/crear';
+  static const String appPinVerificar = '/app/pin/verificar';
+  static String get appPinCrearUrl => '$baseUrl$appPinCrear';
+  static String get appPinVerificarUrl => '$baseUrl$appPinVerificar';
+
   /// URL completa del login (por si la querés usar directo)
   static String get appLoginUrl => '$baseUrl$appLogin';
 

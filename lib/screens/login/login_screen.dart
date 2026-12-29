@@ -7,6 +7,7 @@ import '../../core/services/push_service.dart'; // ✅ NUEVO: FCM topic subscrib
 import '../../core/config/app_theme.dart'; // 👈 tema dinámico del club (reemplaza el import de app.dart)
 import '../home/home_screen.dart'; // 👈 pantalla de socio (reemplaza el import de app.dart)
 import '../admin/admin_home_screen.dart'; // ✅ NUEVO: pantalla de administración
+import 'pin_screen.dart'; // 🔒 NUEVO: código de 4 dígitos (segundo paso)
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -100,9 +101,29 @@ class _LoginScreenState extends State<LoginScreen> {
         dni: contrasena,
       );
 
-      final token = data['token'] as String?;
-      final socio = data['socio'] as Map<String, dynamic>?;
-      final club = data['club'] as Map<String, dynamic>?;
+      // 🔒 NUEVO: segundo paso. Si el servidor pide el código de 4 dígitos, todavía NO hay
+      // sesión: se abre la pantalla del código y de ahí vuelve la sesión completa.
+      Map<String, dynamic> sesionData = data;
+      if (data['requiere_pin'] == true) {
+        if (!mounted) return;
+        final resultado = await Navigator.push<Map<String, dynamic>>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PinScreen(
+              authService: _authService,
+              pinToken: (data['pin_token'] ?? '').toString(),
+              pinConfigurado: data['pin_configurado'] == true,
+              numeroSocio: usuario,
+            ),
+          ),
+        );
+        if (resultado == null) return; // volvió atrás sin completar el código
+        sesionData = resultado;
+      }
+
+      final token = sesionData['token'] as String?;
+      final socio = sesionData['socio'] as Map<String, dynamic>?;
+      final club = sesionData['club'] as Map<String, dynamic>?;
 
       if (token == null || socio == null || club == null) {
         throw Exception(

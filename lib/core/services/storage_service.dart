@@ -56,6 +56,29 @@ class StorageService {
   // ✅ NUEVO: tiempo máximo de sesión antes del auto-logout
   static const Duration sessionMaxAge = Duration(hours: 8);
 
+  // ===== 🔒 Código de 4 dígitos: ingreso con huella / Face ID =====
+  // Si el socio lo activa, el código se guarda CIFRADO (Keystore / Keychain) y se lo
+  // entrega al servidor solo después de que el teléfono confirme huella/rostro.
+  // Es por socio (clave = número de socio) y NO se borra al cerrar sesión.
+  static String _kBioPin(String numero) => 'app_pin_bio_$numero';
+  static String _kBioAsked(String numero) => 'app_pin_bio_asked_$numero';
+
+  static Future<void> saveBiometricPin(String numero, String pin) =>
+      _setSecure(_kBioPin(numero), pin);
+
+  static Future<String?> loadBiometricPin(String numero) =>
+      _getSecure(_kBioPin(numero));
+
+  static Future<void> clearBiometricPin(String numero) =>
+      _delSecure(_kBioPin(numero));
+
+  /// true si ya le preguntamos a este socio si quiere usar huella / Face ID (para no insistir).
+  static Future<bool> wasBiometricAsked(String numero) async =>
+      (await _getSecure(_kBioAsked(numero))) == '1';
+
+  static Future<void> setBiometricAsked(String numero) =>
+      _setSecure(_kBioAsked(numero), '1');
+
   // ===== Sesión de ADMINISTRADOR =====
   static const _kAdminToken = 'admin_token';
   static const _kAdminEmail = 'admin_email';
