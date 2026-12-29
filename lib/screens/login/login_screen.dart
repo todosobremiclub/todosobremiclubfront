@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -154,14 +157,21 @@ class _LoginScreenState extends State<LoginScreen> {
       }
 
       final socioObj = session.socioObj;
-      await PushService.syncTopicsForSocio(
-        clubId: session.clubObj.id,
-        socioId: socioObj.id,
-        actividad: socioObj.actividad,
-        categoria: socioObj.categoria,
-        anioNacimiento:
-            socioObj.anioNacimiento == '—' ? null : socioObj.anioNacimiento,
-        enFaltaPago: !socioObj.alDia,
+      // ⚡ Rendimiento: las suscripciones a topics de push se hacen en segundo plano.
+      // Antes se esperaban (varias llamadas a Firebase seguidas) y el socio veía el login
+      // "colgado" varios segundos antes de entrar a la app.
+      unawaited(
+        PushService.syncTopicsForSocio(
+          clubId: session.clubObj.id,
+          socioId: socioObj.id,
+          actividad: socioObj.actividad,
+          categoria: socioObj.categoria,
+          anioNacimiento:
+              socioObj.anioNacimiento == '—' ? null : socioObj.anioNacimiento,
+          enFaltaPago: !socioObj.alDia,
+        ).catchError((Object e) {
+          debugPrint('FCM ERROR (sync topics tras login): $e');
+        }),
       );
 
       // 🔔 Registrar este celular en el servidor (envío directo). Sin esperar: no demora el login.

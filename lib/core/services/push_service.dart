@@ -295,32 +295,27 @@ static Future<void> subscribeToClub(String clubId) async {
     String? anioNacimiento,
     required bool enFaltaPago,
   }) async {
-    // club_$clubId (todos) siempre suscripto
+    // club_$clubId (todos) siempre suscripto.
+    // Va primero y solo: en iOS espera a que esté listo el token de APNs.
     await subscribeToClub(clubId);
 
-    // ✅ NUEVO (Tienda Online, paso 6): topic personal, siempre suscripto
-    // si hay socioId (para recibir avisos de reservas de tienda, etc.)
-    if (socioId.trim().isNotEmpty) {
-      await subscribeToSocio(clubId, socioId);
-    }
-
-    if (actividad != null && actividad.trim().isNotEmpty) {
-      await subscribeToActividad(clubId, actividad);
-    }
-
-    if (categoria != null && categoria.trim().isNotEmpty) {
-      await subscribeToCategoria(clubId, categoria);
-    }
-
-    if (anioNacimiento != null && anioNacimiento.trim().isNotEmpty) {
-      await subscribeToAnioNacimiento(clubId, anioNacimiento);
-    }
-
-    if (enFaltaPago) {
-      await subscribeToFaltaPago(clubId);
-    } else {
-      await unsubscribeFromFaltaPago(clubId);
-    }
+    // ⚡ El resto de las suscripciones se hacen EN PARALELO (antes eran una atrás de otra,
+    // y cada una es un viaje de red a Firebase). _subscribe/_unsubscribe nunca lanzan.
+    await Future.wait(<Future<void>>[
+      // ✅ NUEVO (Tienda Online, paso 6): topic personal, siempre suscripto
+      // si hay socioId (para recibir avisos de reservas de tienda, etc.)
+      if (socioId.trim().isNotEmpty) subscribeToSocio(clubId, socioId),
+      if (actividad != null && actividad.trim().isNotEmpty)
+        subscribeToActividad(clubId, actividad),
+      if (categoria != null && categoria.trim().isNotEmpty)
+        subscribeToCategoria(clubId, categoria),
+      if (anioNacimiento != null && anioNacimiento.trim().isNotEmpty)
+        subscribeToAnioNacimiento(clubId, anioNacimiento),
+      if (enFaltaPago)
+        subscribeToFaltaPago(clubId)
+      else
+        unsubscribeFromFaltaPago(clubId),
+    ]);
   }
 
   // ======================================================
